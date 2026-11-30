@@ -1,0 +1,14 @@
+{
+  "title": "AquaSense — Smart Monitoring",
+  "description": "Dashboard untuk memantau dan mengelola perangkat IoT, membantu pengguna melihat status perangkat dan data operasional dalam satu tempat.",
+  "icons": {
+    "icon": ""
+  },
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
