@@ -1,6 +1,6 @@
-import { useState, useEffect, type ReactNode } from 'react'
-
-const API_BASE = 'http://localhost:3000'
+import { useState, useEffect, useMemo, type ReactNode } from 'react'
+import { limitToLast, onValue, query, ref, remove, set } from 'firebase/database'
+import { AQUASENSE_ROOT, db } from './lib/firebase'
 
 type IconName =
   | 'overview'
@@ -147,7 +147,7 @@ function Sidebar({
   sesiUji: number
   hasAlert: boolean
 }) {
-  const isOnline = deviceStatus === 'ONLINE'
+  const isOnline = deviceStatus === 'LIVE'
   return <>
     {open && <button aria-label="Tutup menu" className="fixed inset-0 z-30 bg-slate-950/30 backdrop-blur-sm lg:hidden" onClick={onClose} />}
     <aside className={`fixed inset-y-0 left-0 z-40 flex w-[86vw] max-w-[264px] flex-col border-r border-white/5 bg-[#071739] text-white shadow-2xl shadow-slate-900/10 transition-transform duration-300 lg:w-[264px] lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
@@ -170,12 +170,12 @@ function Sidebar({
         <div className="mb-3 flex items-center justify-between">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/10 text-[#CDD5DB]"><Icon name="device" className="h-4 w-4" /></span>
           <span className={`flex items-center gap-1.5 text-[10px] font-bold ${isOnline ? 'text-emerald-400' : 'text-rose-400'}`}>
-            <i className={`h-1.5 w-1.5 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-rose-400'}`} /> {isOnline ? 'ONLINE' : 'OFFLINE'}
+            <i className={`h-1.5 w-1.5 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-rose-400'}`} /> {isOnline ? 'LIVE' : 'OFFLINE'}
           </span>
         </div>
         <p className="text-xs font-bold text-slate-100">ESP32 — Saluran Uji</p>
         <p className="mt-1 text-[10px] text-slate-400">
-          {isOnline ? `Sesi Uji #${sesiUji} • MQTT Aktif` : 'Mode Peringatan Lokal Aktif'}
+          {isOnline ? `Sesi Uji #${sesiUji} • Firebase Live` : 'Mode Peringatan Lokal Aktif'}
         </p>
       </div>
     </aside>
@@ -526,7 +526,17 @@ function PredictionPage({ data, history, evaluasi }: { data: TelemetryRecord; hi
   </>
 }
 
-function HistoryPage({ history, sesiUji, onReset }: { history: TelemetryRecord[]; sesiUji: number; onReset: () => void }) {
+function HistoryPage({
+  history,
+  sesiUji,
+  onReset,
+  resetting,
+}: {
+  history: TelemetryRecord[]
+  sesiUji: number
+  onReset: () => void
+  resetting: boolean
+}) {
   const [view, setView] = useState<'all' | 'sensor' | 'prediction'>('all')
   const [query, setQuery] = useState('')
 
@@ -558,7 +568,38 @@ function HistoryPage({ history, sesiUji, onReset }: { history: TelemetryRecord[]
   })
 
   const exportCsv = () => {
-    window.open(`${API_BASE}/api/export-csv`, '_blank')
+    const header = 'id,sesi_uji,created_at,waktu_uji_s,mode_jaringan,hujan,rain_adc,rain_index,rain_category,suhu_c,kelembapan_persen,tinggi_cm,kapasitas_persen,laju_cm_s,eta_detik,status_eta,status_statis_80\n'
+    const csvRows = history.map((r) =>
+      [
+        r.id ?? '',
+        r.sesi_uji,
+        r.created_at,
+        r.waktu_uji_s,
+        r.mode_jaringan,
+        r.hujan,
+        r.rain_adc ?? '',
+        r.rain_index ?? '',
+        r.rain_category ?? '',
+        r.suhu_c,
+        r.kelembapan_persen,
+        r.tinggi_cm,
+        r.kapasitas_persen,
+        r.laju_cm_s,
+        r.eta_detik,
+        r.status_eta,
+        r.status_statis_80,
+      ].join(',')
+    )
+
+    const blob = new Blob([header + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `hasil_uji_aquasense_sesi_${sesiUji}.csv`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
   }
 
   return <>
@@ -577,7 +618,7 @@ function HistoryPage({ history, sesiUji, onReset }: { history: TelemetryRecord[]
               <option value="prediction">View: Estimasi ETA & Evaluasi</option>
             </select>
           </label>
-          <button onClick={onReset} className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50"><Icon name="activity" className="h-4 w-4" /> Reset Sesi Uji</button>
+          <button onClick={onReset} disabled={resetting} className="flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"><Icon name="activity" className="h-4 w-4" /> {resetting ? 'Mereset...' : 'Reset Sesi Uji'}</button>
           <button onClick={exportCsv} className="flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-[11px] font-bold text-white hover:bg-slate-800"><Icon name="history" className="h-4 w-4" /> Export CSV</button>
         </div>
       </div>
@@ -621,13 +662,27 @@ function HistoryPage({ history, sesiUji, onReset }: { history: TelemetryRecord[]
   </>
 }
 
-function DevicesPage({ data, deviceStatus, sesiUji, onReset }: { data: TelemetryRecord; deviceStatus: string; sesiUji: number; onReset: () => void }) {
-  const isOnline = deviceStatus === 'ONLINE'
+function DevicesPage({
+  data,
+  deviceStatus,
+  sesiUji,
+  firebaseConnected,
+  onReset,
+  resetting,
+}: {
+  data: TelemetryRecord
+  deviceStatus: string
+  sesiUji: number
+  firebaseConnected: boolean
+  onReset: () => void
+  resetting: boolean
+}) {
+  const isOnline = deviceStatus === 'LIVE'
   const jarakPermukaan = Math.max(0, 35.0 - data.tinggi_cm)
   const rain = getRainInfo(data)
 
   const deviceDetails = [
-    ['ESP32 DevKit', isOnline ? 'Terhubung' : 'Offline', isOnline ? 'Wi-Fi ARTUP • MQTT Aktif' : 'Terputus • Berjalan Lokal', 'device', isOnline ? 'emerald' : 'amber'],
+    ['ESP32 DevKit', isOnline ? 'LIVE' : 'Offline', isOnline ? 'Wi-Fi ARTUP • Firebase Live' : 'Terputus • Berjalan Lokal', 'device', isOnline ? 'emerald' : 'amber'],
     ['Broker MQTT', isOnline ? 'Aktif' : 'Standby', 'broker.hivemq.com:1883', 'wifi', isOnline ? 'emerald' : 'amber'],
     ['Sensor HC-SR04', 'Normal', `Pin D13/D12 • Jarak ${jarakPermukaan.toFixed(1)} cm`, 'sensor', 'emerald'],
     ['Sensor DHT22', 'Normal', `Pin D32 • ${data.suhu_c.toFixed(1)}°C / ${data.kelembapan_persen.toFixed(1)}%`, 'activity', 'emerald'],
@@ -640,7 +695,7 @@ function DevicesPage({ data, deviceStatus, sesiUji, onReset }: { data: Telemetry
       eyebrow="Device Health & Resilience"
       title="Status Perangkat & Ketahanan Jaringan"
       description="Pantau konektivitas MQTT serta kesiapan mode peringatan lokal ESP32 saat koneksi internet diputus."
-      action={<button onClick={onReset} className="flex items-center gap-2 self-start rounded-xl bg-[#4B6382] px-4 py-3 text-[11px] font-bold text-white shadow-lg shadow-[#CDD5DB] hover:bg-[#071739]"><Icon name="activity" className="h-4 w-4" /> Reset Sesi & ESP32</button>}
+      action={<button onClick={onReset} disabled={resetting} className="flex items-center gap-2 self-start rounded-xl bg-[#4B6382] px-4 py-3 text-[11px] font-bold text-white shadow-lg shadow-[#CDD5DB] hover:bg-[#071739] disabled:cursor-not-allowed disabled:opacity-60"><Icon name="activity" className="h-4 w-4" /> {resetting ? 'Mereset...' : 'Reset Sesi & ESP32'}</button>}
     />
     {!isOnline && <div className="mb-4 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-[11px] font-semibold text-amber-800"><Icon name="warning" className="h-5 w-5 shrink-0" /> Koneksi jaringan terputus (OFFLINE). ESP32 otomatis menjalankan kalkulasi ETA, LCD 16×2, 3 LED, dan log CSV lokal di LittleFS tanpa hambatan.</div>}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -659,9 +714,9 @@ function DevicesPage({ data, deviceStatus, sesiUji, onReset }: { data: Telemetry
         {[
           ['Topik MQTT', 'aquasense/kel8_2026'],
           ['Sesi Pengujian', `Sesi #${sesiUji}`],
-          ['Status Koneksi', isOnline ? 'ONLINE' : 'OFFLINE'],
+          ['Status Koneksi', isOnline ? 'LIVE' : 'OFFLINE'],
           ['Interval Sampling', '1 detik (Non-blocking)'],
-          ['Database Cloud', 'Firebase RTDB'],
+          ['Database Cloud', firebaseConnected ? 'Firebase Cloud (Terhubung)' : 'Firebase Cloud (Menghubungkan...)'],
         ].map(([a, b]) => <div key={a} className="flex justify-between border-b border-slate-200/60 pb-3 text-[11px]"><span className="text-slate-400">{a}</span><b className={a === 'Status Koneksi' ? (isOnline ? 'text-emerald-600' : 'text-rose-600') : 'text-slate-700'}>{b}</b></div>)}
       </div></section>
     </div>
@@ -847,72 +902,120 @@ const emptyTelemetry: TelemetryRecord = {
 function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [activePage, setActivePage] = useState<PageKey>('overview')
-  const [deviceStatus, setDeviceStatus] = useState<string>('OFFLINE')
   const [sesiUji, setSesiUji] = useState<number>(1)
   const [latest, setLatest] = useState<TelemetryRecord>(emptyTelemetry)
   const [history, setHistory] = useState<TelemetryRecord[]>([])
-  const [evaluasi, setEvaluasi] = useState<EvaluasiData | null>(null)
-  const [backendConnected, setBackendConnected] = useState<boolean>(false)
+  const [firebaseConnected, setFirebaseConnected] = useState<boolean>(false)
+  const [nowMs, setNowMs] = useState<number>(() => Date.now())
+  const [resetStatus, setResetStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
 
   useEffect(() => {
-    let active = true
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
-    const fetchAll = async () => {
-      try {
-        const [latestRes, historyRes, evalRes] = await Promise.all([
-          fetch(`${API_BASE}/api/latest`),
-          fetch(`${API_BASE}/api/history?limit=100`),
-          fetch(`${API_BASE}/api/evaluasi`),
-        ])
+  useEffect(() => {
+    const connectedRef = ref(db, '.info/connected')
+    const unsubConnected = onValue(connectedRef, (snap) => {
+      setFirebaseConnected(Boolean(snap.val()))
+    })
 
-        if (!active) return
-        setBackendConnected(true)
-
-        if (latestRes.ok) {
-          const latestJson = await latestRes.json()
-          setDeviceStatus(latestJson.device_status || 'OFFLINE')
-          setSesiUji(latestJson.sesi_uji || 1)
-          if (latestJson.data) {
-            setLatest(latestJson.data)
-          }
-        }
-
-        if (historyRes.ok) {
-          const historyJson = await historyRes.json()
-          if (Array.isArray(historyJson)) {
-            setHistory(historyJson)
-          }
-        }
-
-        if (evalRes.ok) {
-          const evalJson = await evalRes.json()
-          setEvaluasi(evalJson)
-        }
-      } catch {
-        if (active) setBackendConnected(false)
+    const sesiRef = ref(db, `${AQUASENSE_ROOT}/sesi_aktif`)
+    const unsubSesi = onValue(sesiRef, (snap) => {
+      const val = snap.val()
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+        setSesiUji(val)
       }
-    }
+    })
 
-    fetchAll()
-    const timer = window.setInterval(fetchAll, 1000)
+    const latestRef = ref(db, `${AQUASENSE_ROOT}/latest`)
+    const unsubLatest = onValue(latestRef, (snap) => {
+      const val = snap.val() as TelemetryRecord | null
+      if (val) {
+        setLatest(val)
+      } else {
+        setLatest(emptyTelemetry)
+      }
+    })
+
     return () => {
-      active = false
-      window.clearInterval(timer)
+      unsubConnected()
+      unsubSesi()
+      unsubLatest()
     }
   }, [])
 
+  useEffect(() => {
+    const historyQuery = query(
+      ref(db, `${AQUASENSE_ROOT}/telemetry/sesi_${sesiUji}`),
+      limitToLast(100)
+    )
+    const unsubHistory = onValue(historyQuery, (snap) => {
+      const rows: TelemetryRecord[] = []
+      snap.forEach((child) => {
+        const val = child.val() as TelemetryRecord | null
+        if (val) {
+          rows.push({ id: child.key ?? undefined, ...val })
+        }
+      })
+      setHistory(rows)
+    })
+
+    return () => unsubHistory()
+  }, [sesiUji])
+
+  const evaluasi = useMemo<EvaluasiData | null>(() => {
+    if (history.length === 0) {
+      return { sesi_uji: sesiUji, message: 'Belum ada data pada sesi ini' }
+    }
+
+    const firstETA = history.find((r) => r.status_eta !== 'AMAN')
+    const firstStatis80 = history.find((r) => r.kapasitas_persen >= 80.0)
+    const maxTinggi = Math.max(...history.map((r) => r.tinggi_cm))
+
+    let selisihLeadTime: number | null = null
+    if (firstETA && firstStatis80) {
+      selisihLeadTime = Number((firstStatis80.waktu_uji_s - firstETA.waktu_uji_s).toFixed(2))
+    }
+
+    return {
+      sesi_uji: sesiUji,
+      total_sampel: history.length,
+      tinggi_maks_cm: maxTinggi,
+      waktu_trigger_eta_s: firstETA ? firstETA.waktu_uji_s : null,
+      status_trigger_eta: firstETA ? firstETA.status_eta : null,
+      waktu_trigger_statis_80_s: firstStatis80 ? firstStatis80.waktu_uji_s : null,
+      selisih_lead_time_s: selisihLeadTime,
+    }
+  }, [history, sesiUji])
+
+  const deviceStatus = useMemo(() => {
+    if (!latest.created_at) return 'OFFLINE'
+    const lastMs = Date.parse(latest.created_at)
+    if (Number.isNaN(lastMs)) return 'OFFLINE'
+    return nowMs - lastMs <= 15_000 ? 'LIVE' : 'OFFLINE'
+  }, [latest.created_at, nowMs])
+
   const handleResetSession = async () => {
+    const nextSession = sesiUji + 1
+    if (!window.confirm(`Mulai ulang sesi pengujian ke Sesi #${nextSession}? Data terbaru pada sesi saat ini akan diarsipkan.`)) {
+      return
+    }
+    setResetStatus('loading')
     try {
-      const res = await fetch(`${API_BASE}/api/reset`, { method: 'POST' })
-      if (res.ok) {
-        const json = await res.json()
-        setSesiUji(json.sesi_uji)
-        setLatest(emptyTelemetry)
-        setHistory([])
-        setEvaluasi(null)
-      }
+      await Promise.all([
+        set(ref(db, `${AQUASENSE_ROOT}/sesi_aktif`), nextSession),
+        remove(ref(db, `${AQUASENSE_ROOT}/latest`)),
+      ])
+      setSesiUji(nextSession)
+      setLatest(emptyTelemetry)
+      setHistory([])
+      setResetStatus('success')
+      window.setTimeout(() => setResetStatus('idle'), 2500)
     } catch (err) {
       console.error('Gagal reset sesi:', err)
+      setResetStatus('error')
+      window.setTimeout(() => setResetStatus('idle'), 3000)
     }
   }
 
@@ -923,7 +1026,7 @@ function App() {
     year: 'numeric',
   }).format(new Date())
 
-  const isOnline = deviceStatus === 'ONLINE'
+  const isOnline = deviceStatus === 'LIVE'
   const rain = getRainInfo(latest)
   const recentRows = [...history].reverse().slice(0, 4)
   const warningLevels = [
@@ -954,11 +1057,27 @@ function App() {
         </div>
         <div className="ml-2 flex shrink-0 items-center gap-2 sm:gap-4">
           <div className="hidden items-center gap-2 rounded-lg border border-slate-300/70 bg-[#f1eeea] px-3 py-1.5 text-[11px] font-semibold text-slate-600 sm:flex">
-            <span className={`h-2 w-2 rounded-full ${isOnline ? 'bg-emerald-500 shadow-[0_0_0_4px_#d1fae5]' : 'bg-rose-500 shadow-[0_0_0_4px_#ffe4e6]'}`} />
-            {backendConnected ? (isOnline ? `ESP32 ONLINE • Sesi #${sesiUji}` : 'ESP32 OFFLINE (Mode Lokal)') : 'Backend Terputus'}
+            <span className={`h-2 w-2 rounded-full ${firebaseConnected ? (isOnline ? 'bg-emerald-500 shadow-[0_0_0_4px_#d1fae5]' : 'bg-amber-400 shadow-[0_0_0_4px_#fef3c7]') : 'bg-rose-500 shadow-[0_0_0_4px_#ffe4e6]'}`} />
+            {firebaseConnected ? (isOnline ? `Firebase Cloud • LIVE (Sesi #${sesiUji})` : `Firebase Cloud • OFFLINE (Sesi #${sesiUji})`) : 'Menghubungkan Firebase...'}
           </div>
-          <button onClick={handleResetSession} className="rounded-xl border border-slate-300/80 bg-[#f1eeea] px-3 py-2 text-[11px] font-bold text-slate-700 transition hover:bg-white">
-            Reset Uji
+          <button
+            onClick={handleResetSession}
+            disabled={resetStatus === 'loading'}
+            className={`rounded-xl border px-3 py-2 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              resetStatus === 'success'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                : resetStatus === 'error'
+                  ? 'border-rose-300 bg-rose-50 text-rose-700'
+                  : 'border-slate-300/80 bg-[#f1eeea] text-slate-700 hover:bg-white'
+            }`}
+          >
+            {resetStatus === 'loading'
+              ? 'Mereset...'
+              : resetStatus === 'success'
+                ? `Sesi #${sesiUji} Aktif!`
+                : resetStatus === 'error'
+                  ? 'Gagal Reset'
+                  : 'Reset Uji'}
           </button>
           <div className="hidden h-8 w-px bg-slate-200 sm:block" />
           <div className="hidden items-center gap-2.5 sm:flex">
@@ -1070,7 +1189,7 @@ function App() {
             </section>
           </div>
           <p className="mt-7 text-center text-[10px] text-slate-400">AquaSense Monitoring System • Sinkronisasi Real-Time 1 Detik (ESP32 → MQTT → Firebase)</p>
-        </> : activePage === 'monitoring' ? <MonitoringPage data={latest} history={history} /> : activePage === 'prediction' ? <PredictionPage data={latest} history={history} evaluasi={evaluasi} /> : activePage === 'history' ? <HistoryPage history={history} sesiUji={sesiUji} onReset={handleResetSession} /> : activePage === 'devices' ? <DevicesPage data={latest} deviceStatus={deviceStatus} sesiUji={sesiUji} onReset={handleResetSession} /> : <AboutUsPage />}
+        </> : activePage === 'monitoring' ? <MonitoringPage data={latest} history={history} /> : activePage === 'prediction' ? <PredictionPage data={latest} history={history} evaluasi={evaluasi} /> : activePage === 'history' ? <HistoryPage history={history} sesiUji={sesiUji} onReset={handleResetSession} resetting={resetStatus === 'loading'} /> : activePage === 'devices' ? <DevicesPage data={latest} deviceStatus={deviceStatus} sesiUji={sesiUji} firebaseConnected={firebaseConnected} onReset={handleResetSession} resetting={resetStatus === 'loading'} /> : <AboutUsPage />}
       </div>
     </main>
   </div>
