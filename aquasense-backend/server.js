@@ -87,10 +87,12 @@ mqttClient.on('message', async (topic, payload) => {
       const data = JSON.parse(msg);
       deviceConnection = 'ONLINE';
 
+      const nowMs = Date.now();
       const record = {
-        sesi_uji: sesiAktif,
-        created_at: new Date().toISOString(),
         ...data,
+        sesi_uji: sesiAktif,
+        created_at: new Date(nowMs).toISOString(),
+        timestamp: nowMs,
       };
       latestTelemetry = record;
 

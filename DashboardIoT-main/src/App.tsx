@@ -51,6 +51,7 @@ interface TelemetryRecord {
   id?: string
   sesi_uji: number
   created_at: string
+  timestamp?: number
   waktu_uji_s: number
   mode_jaringan: string
   hujan: string
@@ -235,9 +236,9 @@ function buildPolyline(values: number[], maxVal: number): string {
 function MainChart({ history }: { history: TelemetryRecord[] }) {
   const [sampleCount, setSampleCount] = useState(60)
   const slice = history.slice(-sampleCount)
-  const waterLine = buildPolyline(slice.map(r => r.tinggi_cm), 30)
+  const waterLine = buildPolyline(slice.map(r => r.tinggi_cm), 9)
   const lastWaterY = slice.length > 0
-    ? 125 - (Math.min(Math.max(slice[slice.length - 1].tinggi_cm, 0), 30) / 30) * 120
+    ? 125 - (Math.min(Math.max(slice[slice.length - 1].tinggi_cm, 0), 9) / 9) * 120
     : 125
 
   const startLabel = slice[0] ? `${slice[0].waktu_uji_s.toFixed(0)}s` : '0s'
@@ -252,11 +253,11 @@ function MainChart({ history }: { history: TelemetryRecord[] }) {
       </div>
     </div>
     <div className="mb-4 flex gap-5 text-[10px] font-semibold text-slate-500">
-      <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-[#2F80ED] shadow-[0_0_8px_#2F80ED]" /> Tinggi Air (0–30 cm)</span>
-      <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-[#F59E0B] shadow-[0_0_8px_#F59E0B]" /> Batas Statis 80% (24 cm)</span>
+      <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-[#2F80ED] shadow-[0_0_8px_#2F80ED]" /> Tinggi Air (0–9 cm)</span>
+      <span className="flex items-center gap-2"><i className="h-2 w-2 rounded-full bg-[#F59E0B] shadow-[0_0_8px_#F59E0B]" /> Batas Statis 80% (7.2 cm)</span>
     </div>
     <div className="relative h-[220px] w-full pl-9">
-      <div className="absolute inset-y-0 left-0 flex flex-col justify-between pb-6 text-[9px] font-medium text-slate-400"><span>30cm</span><span>22.5</span><span>15cm</span><span>7.5</span><span>0cm</span></div>
+      <div className="absolute inset-y-0 left-0 flex flex-col justify-between pb-6 text-[9px] font-medium text-slate-400"><span>9cm</span><span>6.75</span><span>4.5cm</span><span>2.25</span><span>0cm</span></div>
       <div className="relative h-[194px] overflow-hidden">
         {[0, 1, 2, 3, 4].map(i => <div key={i} className="absolute left-0 right-0 border-t border-dashed border-slate-200/70" style={{ top: `${i * 25}%` }} />)}
         <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 552 130" preserveAspectRatio="none">
@@ -276,7 +277,7 @@ function WaterGauge({ data }: { data: TelemetryRecord }) {
   const fillPct = Math.min(100, Math.max(0, Math.round(data.kapasitas_persen)))
   return <section className="card p-5 sm:p-6">
     <div className="flex items-center justify-between">
-      <div><h2 className="section-title">Kapasitas Saluran</h2><p className="mt-1 text-xs text-slate-400">Wadah uji maksimal 30 cm</p></div>
+      <div><h2 className="section-title">Kapasitas Saluran</h2><p className="mt-1 text-xs text-slate-400">Wadah uji maksimal 9 cm</p></div>
       <span className={`rounded-full border px-2.5 py-1 text-[9px] font-extrabold ${getStatusBadgeStyle(data.status_eta)}`}>{data.status_eta}</span>
     </div>
     <div className="mt-6 flex items-center justify-center gap-7">
@@ -286,8 +287,8 @@ function WaterGauge({ data }: { data: TelemetryRecord }) {
       </div>
       <div className="space-y-4">
         <div><p className="text-[10px] font-semibold text-slate-400">Ketinggian saat ini</p><p className="mt-1 text-lg font-extrabold text-slate-800">{data.tinggi_cm.toFixed(1)} <span className="text-[10px] text-slate-400">cm</span></p></div>
-        <div><p className="text-[10px] font-semibold text-slate-400">Ambang statis (80%)</p><p className="mt-1 text-sm font-bold text-amber-500">24.0 <span className="text-[10px] text-slate-400">cm</span></p></div>
-        <div><p className="text-[10px] font-semibold text-slate-400">Batas luapan (100%)</p><p className="mt-1 text-sm font-bold text-rose-500">30.0 <span className="text-[10px] text-slate-400">cm</span></p></div>
+        <div><p className="text-[10px] font-semibold text-slate-400">Ambang statis (80%)</p><p className="mt-1 text-sm font-bold text-amber-500">7.2 <span className="text-[10px] text-slate-400">cm</span></p></div>
+        <div><p className="text-[10px] font-semibold text-slate-400">Batas luapan (100%)</p><p className="mt-1 text-sm font-bold text-rose-500">9.0 <span className="text-[10px] text-slate-400">cm</span></p></div>
       </div>
     </div>
   </section>
@@ -304,7 +305,7 @@ function Prediction({ data, evaluasi }: { data: TelemetryRecord; evaluasi: Evalu
           <p className="max-w-md text-[11px] leading-relaxed text-slate-300">
             {evaluasi?.selisih_lead_time_s != null
               ? `Peringatan ETA muncul ${evaluasi.selisih_lead_time_s} detik lebih cepat dibanding ambang statis 80%.`
-              : 'Menghitung sisa waktu menuju batas luapan 30 cm berdasarkan laju kenaikan air real-time.'}
+              : 'Menghitung sisa waktu menuju batas luapan 9 cm berdasarkan laju kenaikan air real-time.'}
           </p>
         </div>
       </div>
@@ -314,7 +315,7 @@ function Prediction({ data, evaluasi }: { data: TelemetryRecord; evaluasi: Evalu
       </div>
     </div>
     <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-[#22D3EE] to-[#3B82F6] shadow-[0_0_10px_#22D3EE] transition-all duration-500" style={{ width: `${fillPct}%` }} /></div>
-    <div className="mt-2 flex justify-between text-[9px] font-medium text-slate-400"><span>Level saat ini: {data.tinggi_cm.toFixed(1)} cm</span><span>Batas luapan 30.0 cm</span></div>
+    <div className="mt-2 flex justify-between text-[9px] font-medium text-slate-400"><span>Level saat ini: {data.tinggi_cm.toFixed(1)} cm</span><span>Batas luapan 9.0 cm</span></div>
   </section>
 }
 
@@ -387,14 +388,14 @@ function MonitoringPage({ data, history }: { data: TelemetryRecord; history: Tel
     </div>
     {tab === 'water' ? <div className="animate-page">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard icon="water" color="bg-[#e7ebee] text-[#4B6382]" label="Ketinggian Air" value={data.tinggi_cm.toFixed(1)} unit="cm" footer={<>Batas maksimal 30.0 cm</>} />
+        <MetricCard icon="water" color="bg-[#e7ebee] text-[#4B6382]" label="Ketinggian Air" value={data.tinggi_cm.toFixed(1)} unit="cm" footer={<>Batas maksimal 9.0 cm</>} />
         <MetricCard icon="activity" color="bg-[#e1e6ea] text-[#4B6382]" label="Kapasitas" value={Math.round(data.kapasitas_persen).toString()} unit="%" footer={<>Status: {data.status_eta}</>} />
         <MetricCard icon="sensor" color="bg-[#dce3e8] text-[#071739]" label="Jarak Sensor ke Air" value={jarakPermukaan.toFixed(1)} unit="cm" footer={<>Tinggi pasang sensor 35 cm</>} />
         <MetricCard icon="trending" color="bg-amber-50 text-amber-600" label="Laju Kenaikan (EMA)" value={`${data.laju_cm_s >= 0 ? '+' : ''}${data.laju_cm_s.toFixed(2)}`} unit="cm/s" footer={<>ETA: {formatEta(data.eta_detik)}</>} />
       </div>
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <GraphCard title="Perubahan Ketinggian Air" subtitle="Rekaman ketinggian air sesi aktif (cm)" values={history.map(r => r.tinggi_cm)} maxVal={30} unitLabel="Tinggi Air (cm)" />
+          <GraphCard title="Perubahan Ketinggian Air" subtitle="Rekaman ketinggian air sesi aktif (cm)" values={history.map(r => r.tinggi_cm)} maxVal={9} unitLabel="Tinggi Air (cm)" />
         </div>
         <WaterGauge data={data} />
       </div>
@@ -468,15 +469,15 @@ function PredictionPage({ data, history, evaluasi }: { data: TelemetryRecord; hi
         unit={evaluasi?.selisih_lead_time_s != null ? 'detik' : ''}
         footer={<>Lebih cepat dari ambang statis 80%</>}
       />
-      <MetricCard icon="warning" color="bg-[#eee4da] text-[#A68868]" label="Status Statis 80% (24 cm)" value={data.status_statis_80} unit="" footer={<>Kapasitas saat ini: {data.kapasitas_persen.toFixed(1)}%</>} />
+      <MetricCard icon="warning" color="bg-[#eee4da] text-[#A68868]" label="Status Statis 80% (7.2 cm)" value={data.status_statis_80} unit="" footer={<>Kapasitas saat ini: {data.kapasitas_persen.toFixed(1)}%</>} />
     </div>
     <div className="mt-4 grid gap-4 lg:grid-cols-3">
       <div className="lg:col-span-2">
         <GraphCard
           title="Grafik Kenaikan Muka Air vs Kapasitas"
-          subtitle="Visualisasi laju kenaikan air menuju batas luapan 30 cm"
+          subtitle="Visualisasi laju kenaikan air menuju batas luapan 9 cm"
           values={history.map(r => r.tinggi_cm)}
-          maxVal={30}
+          maxVal={9}
           unitLabel="Tinggi Air (cm)"
           secondaryValues={history.map(r => r.kapasitas_persen)}
           secondaryMax={100}
@@ -492,7 +493,7 @@ function PredictionPage({ data, history, evaluasi }: { data: TelemetryRecord; hi
             ['Total Sampel Uji', `${evaluasi?.total_sampel ?? history.length} detik`],
             ['Tinggi Maksimum', `${(evaluasi?.tinggi_maks_cm ?? data.tinggi_cm).toFixed(2)} cm`],
             ['Waktu Trigger ETA', evaluasi?.waktu_trigger_eta_s != null ? `t = ${evaluasi.waktu_trigger_eta_s}s (${evaluasi.status_trigger_eta})` : 'Belum terpicu'],
-            ['Waktu Trigger Statis 80%', evaluasi?.waktu_trigger_statis_80_s != null ? `t = ${evaluasi.waktu_trigger_statis_80_s}s (24.0 cm)` : 'Belum terpicu'],
+            ['Waktu Trigger Statis 80%', evaluasi?.waktu_trigger_statis_80_s != null ? `t = ${evaluasi.waktu_trigger_statis_80_s}s (7.2 cm)` : 'Belum terpicu'],
             ['Selisih Lead Time', evaluasi?.selisih_lead_time_s != null ? `${evaluasi.selisih_lead_time_s} detik lebih awal` : 'Menunggu ambang 80%'],
           ].map(([label, value]) => <div key={label} className="flex items-start justify-between gap-4 border-b border-slate-200/60 pb-3 text-[11px] last:border-0"><span className="text-slate-400">{label}</span><b className="text-right text-slate-700">{value}</b></div>)}
         </div>
@@ -772,7 +773,7 @@ function AboutUsPage() {
   ]
 
   const academicAndTech = [
-    ['Institusi', 'Universitas Negeri Surabaya — UNESA Kampus 5 Magetan'],
+    ['Institusi', 'Universitas Negeri Surabaya'],
     ['Program Studi', 'S1 Teknik Informatika • TI2024K'],
     ['Mata Kuliah', 'Internet of Things (IoT)'],
     ['Perangkat Keras', 'ESP32, HC-SR04, DHT22, Rain Sensor, LCD I2C 16×2, 3 LED'],
@@ -799,7 +800,7 @@ function AboutUsPage() {
         </div>
         <div className="space-y-3 text-xs leading-relaxed text-slate-600">
           <p>
-            AquaSense menghitung estimasi sisa waktu menuju luapan (<em>Estimated Time to Arrival / ETA</em>) berdasarkan laju kenaikan muka air yang dihaluskan menggunakan <strong className="text-[#071739]">Exponential Moving Average (EMA)</strong>. Dengan memantau kecepatan naiknya air secara real-time, peringatan dini (WASPADA, SIAGA, hingga AWAS) dapat muncul lebih cepat dibandingkan metode konvensional berbasis ambang statis 80% (<span className="font-semibold text-[#A68868]">24.0 cm</span>).
+            AquaSense menghitung estimasi sisa waktu menuju luapan (<em>Estimated Time to Arrival / ETA</em>) berdasarkan laju kenaikan muka air yang dihaluskan menggunakan <strong className="text-[#071739]">Exponential Moving Average (EMA)</strong>. Dengan memantau kecepatan naiknya air secara real-time, peringatan dini (WASPADA, SIAGA, hingga AWAS) dapat muncul lebih cepat dibandingkan metode konvensional berbasis ambang statis 80% (<span className="font-semibold text-[#A68868]">7.2 cm</span>).
           </p>
           <p>
             Untuk menjaga keandalan di lapangan saat koneksi Wi-Fi atau broker MQTT terputus, seluruh kalkulasi tetap berjalan mandiri pada ESP32. Status bahaya langsung ditampilkan melalui <strong className="text-[#071739]">LCD I2C 16×2</strong> dan <strong className="text-[#071739]">3 LED indikator</strong>, sementara rekaman telemetri diamankan ke penyimpanan log lokal <strong className="text-[#071739]">LittleFS</strong>.
@@ -876,7 +877,7 @@ function AboutUsPage() {
         ))}
       </div>
     </div>
-    <p className="mt-7 text-center text-[10px] text-slate-400">AquaSense Monitoring System • Kelompok 3 Teknik Informatika UNESA Kampus 5 Magetan</p>
+    <p className="mt-7 text-center text-[10px] text-slate-400">AquaSense Monitoring System • Kelompok 3 Teknik Informatika Unesa Universitas Negeri Surabaya</p>
   </>
 }
 
@@ -906,13 +907,23 @@ function App() {
   const [latest, setLatest] = useState<TelemetryRecord>(emptyTelemetry)
   const [history, setHistory] = useState<TelemetryRecord[]>([])
   const [firebaseConnected, setFirebaseConnected] = useState<boolean>(false)
-  const [nowMs, setNowMs] = useState<number>(() => Date.now())
+  const [lastUpdatedMs, setLastUpdatedMs] = useState<number | null>(null)
+  const [deviceStatus, setDeviceStatus] = useState<'LIVE' | 'OFFLINE'>('OFFLINE')
   const [resetStatus, setResetStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000)
+    const checkStatus = () => {
+      if (lastUpdatedMs === null || Date.now() - lastUpdatedMs > 10_000) {
+        setDeviceStatus('OFFLINE')
+      } else {
+        setDeviceStatus('LIVE')
+      }
+    }
+
+    checkStatus()
+    const timer = window.setInterval(checkStatus, 1000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [lastUpdatedMs])
 
   useEffect(() => {
     const connectedRef = ref(db, '.info/connected')
@@ -933,8 +944,23 @@ function App() {
       const val = snap.val() as TelemetryRecord | null
       if (val) {
         setLatest(val)
+        const ts =
+          typeof val.timestamp === 'number' && Number.isFinite(val.timestamp)
+            ? val.timestamp
+            : val.created_at
+              ? Date.parse(val.created_at)
+              : Date.now()
+        if (!Number.isNaN(ts)) {
+          setLastUpdatedMs(ts)
+          setDeviceStatus(Date.now() - ts <= 10_000 ? 'LIVE' : 'OFFLINE')
+        } else {
+          setLastUpdatedMs(null)
+          setDeviceStatus('OFFLINE')
+        }
       } else {
         setLatest(emptyTelemetry)
+        setLastUpdatedMs(null)
+        setDeviceStatus('OFFLINE')
       }
     })
 
@@ -989,13 +1015,6 @@ function App() {
     }
   }, [history, sesiUji])
 
-  const deviceStatus = useMemo(() => {
-    if (!latest.created_at) return 'OFFLINE'
-    const lastMs = Date.parse(latest.created_at)
-    if (Number.isNaN(lastMs)) return 'OFFLINE'
-    return nowMs - lastMs <= 15_000 ? 'LIVE' : 'OFFLINE'
-  }, [latest.created_at, nowMs])
-
   const handleResetSession = async () => {
     const nextSession = sesiUji + 1
     if (!window.confirm(`Mulai ulang sesi pengujian ke Sesi #${nextSession}? Data terbaru pada sesi saat ini akan diarsipkan.`)) {
@@ -1010,6 +1029,8 @@ function App() {
       setSesiUji(nextSession)
       setLatest(emptyTelemetry)
       setHistory([])
+      setLastUpdatedMs(null)
+      setDeviceStatus('OFFLINE')
       setResetStatus('success')
       window.setTimeout(() => setResetStatus('idle'), 2500)
     } catch (err) {
@@ -1116,7 +1137,7 @@ function App() {
               label="Kapasitas Drainase"
               value={Math.round(latest.kapasitas_persen).toString()}
               unit="%"
-              footer={<><span className="h-1.5 w-1.5 rounded-full bg-sky-500" /><span>Batas luapan 30.0 cm</span></>}
+              footer={<><span className="h-1.5 w-1.5 rounded-full bg-sky-500" /><span>Batas luapan 9.0 cm</span></>}
             />
             <MetricCard
               icon="rain"
